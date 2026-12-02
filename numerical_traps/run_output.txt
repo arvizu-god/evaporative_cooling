@@ -1,0 +1,28 @@
+Session: runs_numerical/2026-11-30/17h02m35s_energy
+anh_harmonic_bosons        steps= 9872  T/T0=1.302e-02  N/N0=2.969e-01  ArithmeticError: condensation boundary: the cut state needs alpha >= 0 (BEC reached)
+anh_harmonic_fermions      steps= 9982  T/T0=3.585e-07  N/N0=1.099e-01  ArithmeticError: non-finite residual in NR
+anh_harmonic_mb            steps= 9999  T/T0=2.104e-04  N/N0=1.892e-02  
+anh_mid_bosons             steps= 9842  T/T0=1.677e-02  N/N0=3.874e-01  ArithmeticError: condensation boundary: the cut state needs alpha >= 0 (BEC reached)
+anh_mid_fermions           steps= 9976  T/T0=1.659e-04  N/N0=1.917e-01  ArithmeticError: non-finite residual in NR
+anh_mid_mb                 steps= 9999  T/T0=2.114e-04  N/N0=2.445e-02  
+anh_quartic_bosons         steps= 9034  T/T0=8.814e-02  N/N0=6.069e-01  ArithmeticError: condensation boundary: the cut state needs alpha >= 0 (BEC reached)
+anh_quartic_fermions       steps= 9867  T/T0=2.248e-04  N/N0=4.110e-01  ArithmeticError: non-finite residual in NR
+anh_quartic_mb             steps= 9999  T/T0=2.387e-04  N/N0=4.200e-02  
+pt_box_bosons              steps= 9909  T/T0=1.077e-02  N/N0=3.258e-01  ArithmeticError: condensation boundary: the cut state needs alpha >= 0 (BEC reached)
+pt_box_fermions            steps= 9986  T/T0=3.552e-05  N/N0=1.397e-01  ArithmeticError: non-finite residual in NR
+pt_box_mb                  steps= 9999  T/T0=2.311e-04  N/N0=3.302e-02  
+pt_harmonic_bosons         steps= 9872  T/T0=1.302e-02  N/N0=2.969e-01  ArithmeticError: condensation boundary: the cut state needs alpha >= 0 (BEC reached)
+pt_harmonic_fermions       steps= 9982  T/T0=3.575e-07  N/N0=1.099e-01  ArithmeticError: non-finite residual in NR
+pt_harmonic_mb             steps= 9999  T/T0=2.104e-04  N/N0=1.892e-02  
+pt_mid_bosons              steps= 9854  T/T0=1.528e-02  N/N0=3.541e-01  ArithmeticError: condensation boundary: the cut state needs alpha >= 0 (BEC reached)
+pt_mid_fermions            steps= 9978  T/T0=1.189e-04  N/N0=1.662e-01  ArithmeticError: non-finite residual in NR
+pt_mid_mb                  steps= 9999  T/T0=2.111e-04  N/N0=2.243e-02  
+ref_harmonic_bosons        steps= 9872  T/T0=1.302e-02  N/N0=2.969e-01  ArithmeticError: condensation boundary: the cut state needs alpha >= 0 (BEC reached)
+ref_harmonic_fermions      steps= 9982  T/T0=3.600e-07  N/N0=1.099e-01  ArithmeticError: non-finite residual in NR
+ref_harmonic_mb            steps= 9999  T/T0=2.104e-04  N/N0=1.892e-02  
+ref_osc2d_box1d_bosons     steps= 9911  T/T0=1.057e-02  N/N0=3.241e-01  ArithmeticError: condensation boundary: the cut state needs alpha >= 0 (BEC reached)
+ref_osc2d_box1d_fermions   steps= 9988  T/T0=4.084e-11  N/N0=1.001e-01  LinAlgError: Singular matrix
+ref_osc2d_box1d_mb         steps= 9999  T/T0=2.363e-04  N/N0=3.469e-02  
+ref_quartic_bosons         steps= 9059  T/T0=8.639e-02  N/N0=6.044e-01  ArithmeticError: condensation boundary: the cut state needs alpha >= 0 (BEC reached)
+ref_quartic_fermions       steps= 9871  T/T0=2.837e-07  N/N0=4.004e-01  LinAlgError: Singular matrix
+ref_quartic_mb             steps= 9999  T/T0=2.518e-04  N/N0=4.722e-02  

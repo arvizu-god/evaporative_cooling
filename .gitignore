@@ -30,6 +30,10 @@ saved_figures/
 data/paper_run/*_norm.json
 data/paper_run_v2*/*_norm.json
 
+# numerical_traps: pickled DOS tables (rebuilt by run_numerical.py in ~1 min)
+numerical_traps/dos_cache/
+numerical_traps/runs_numerical/*/*/*_norm.json
+
 # Claude files (CLAUDE.md, prompt notes, .claude/ settings): never committed
 *[Cc][Ll][Aa][Uu][Dd][Ee]*
 

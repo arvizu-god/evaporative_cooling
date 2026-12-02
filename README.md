@@ -136,6 +136,28 @@ comparison figure. `OUTPUT_DIR` selects the output folder. The run is
 deterministic (fixed parameters and `mpmath` precision, no random seeds); the
 full v0.1.0 schedule takes hours per trap.
 
+## Non-power-law traps: `numerical_traps/` (v0.2.1)
+
+`numerical_traps/` holds the code by F. J. Poveda-Cuevas behind the
+anharmonic and Pöschl–Teller results of the article (Figs. 7–9 and the
+supplementary figures of Sec. 5.4). It is archived here as received and is not
+part of the `evap_cool` package: it builds the semiclassical density of states
+numerically from U(r), does the thermodynamics by quadrature, and runs the
+same energy-cut evaporation and schedule as `evap_cool_data.py`, writing run
+files in the `evap_cool` storage layout.
+
+```bash
+cd numerical_traps
+python run_numerical.py        # runs_numerical/<date>/<time>_energy/ (a few minutes)
+python plot_article.py         # figures_article/ from the newest session
+python validate_numerical.py   # checks against closed forms and evap_cool
+```
+
+The scripts import `evap_cool` from the repository root (one folder up). The
+committed dataset, the provenance of the code and an independent verification
+against `evap_cool` are described in `numerical_traps/PROVENANCE.md`; the
+method and the regimes in `numerical_traps/README.md`.
+
 ## Reproducing v0.1.0
 
 v0.1.0 is archived on Zenodo; its dataset is `data/paper_run/` and its figures
@@ -164,6 +186,7 @@ one ulp from the macOS archive through scipy's `erf`).
 | `data/paper_run_v2_momentum/` | v0.2.0 numerics with the momentum cut (comparison) |
 | `figures_v2/` | v0.2.0 figures |
 | `data/paper_run/`, `figures/` | archived v0.1.0 record (read-only) |
+| `numerical_traps/` | anharmonic and Pöschl–Teller traps (F. J. Poveda-Cuevas; v0.2.1) |
 | `evap_cool_data.py` | stage 1: runs + thermo JSON |
 | `generate_dimensionless_plots.py` | stage 2: dimensionless figures |
 | `run_pipeline.py` | stage 1 → stage 2 |

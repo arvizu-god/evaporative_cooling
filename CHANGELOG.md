@@ -2,6 +2,42 @@
 
 All notable changes to evap_cool. Versions follow the Zenodo releases.
 
+## [0.2.1] — 2026-12-01
+
+Archives the code and data behind the anharmonic and Pöschl–Teller results of
+the revised article. The `evap_cool` package code is unchanged (only the
+version string); `data/paper_run_v2/`, `figures_v2/` and the v0.1.0 record are
+untouched.
+
+### Added
+
+- `numerical_traps/`: energy-cut evaporation in traps whose density of states
+  is not a power law, by F. J. Poveda-Cuevas, archived as received (file
+  hashes in `numerical_traps/PROVENANCE.md`). Cartesian anharmonic trap
+  Σ_ν (½ m ω² x_ν² + ζ x_ν⁴) and 2D oscillator + Pöschl–Teller well
+  U0 tan²(π z/L), each in three regimes, plus three power-law references
+  (δ = 3, 5/2, 9/4) run with the same engine. The DOS is built numerically
+  from U(r); thermodynamics by quadrature; converged Newton rethermalization;
+  the paper schedule and BEC zoom of `evap_cool_data.py`. Run files use the
+  `evap_cool` storage layout.
+- `numerical_traps/runs_numerical/`: the dataset behind article Figs. 7–9 and
+  the supplementary figures, regenerated with `run_numerical.py`.
+- `numerical_traps/figures_article/`, `numerical_traps/figures_numerical/`:
+  the figures as delivered by the author.
+- `numerical_traps/PROVENANCE.md`: provenance, how to reproduce, and an
+  independent verification against `evap_cool` v0.2.0 and the book tables.
+
+### Known limitations (numerical_traps)
+
+- The quartic strength of `anh_quartic` / `ref_quartic`
+  (ζ = 1.03×10⁻⁹ J/m⁴) is about 1270 times that of `QuarticTrap(zeta_x=4.6e6)`
+  in `data/paper_run_v2/` (8.1×10⁻¹³ J/m⁴), so the two quartic datasets
+  describe different traps (α0 = −4.63 vs −9.99).
+- Fermi–Dirac runs follow the coarse schedule to the end (no fine pass, unlike
+  `evap_cool_data.py`) and stop when Newton fails, after a final steep drop of
+  T as the cut reaches the Fermi energy. The last committed step is sensitive
+  to round-off and can differ between machines.
+
 ## [0.2.0] — 2026-12-01
 
 The energy-cut release. Referee 1 of the J. Stat. Mech. submission

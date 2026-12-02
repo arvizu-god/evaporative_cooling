@@ -1,0 +1,12 @@
+1) Poschl-Teller DOS vs closed form
+   u0 = 1e-05: max relative error = 5.0e-10
+   u0 = 1000: max relative error = 3.9e-11
+2) Anharmonic DOS: Laplace transform vs Bessel K_1/4
+   sigma0 = 1e-05: max relative error over b = 2.3e-11
+   sigma0 = 1000: max relative error over b = 2.3e-11
+3) Pipeline on a harmonic DOS vs evap_cool.OscillatorTrap (energy cut), 300 steps
+   bosons  : alpha0 -11.635865670999 (pkg -11.635865670999); max rel. diff N 1.0e-11, T 7.4e-11 over 301 states; Omega, S, C_V, C_P, kappa_T, B_P 7.8e-12
+   fermions: alpha0 -11.635863460205 (pkg -11.635863460205); max rel. diff N 1.0e-11, T 7.4e-11 over 301 states; Omega, S, C_V, C_P, kappa_T, B_P 1.2e-14
+   MB      : max rel. diff N, T 9.2e-14; C_V, C_P, kappa_T, B_P 6.7e-16
+
+Summary: PT DOS 5.0e-10 | anharmonic DOS 2.3e-11 | pipeline {'bosons': '7.4e-11', 'fermions': '7.4e-11', 'mb': '9.2e-14'}
