@@ -48,11 +48,14 @@ Package layout
     storage          JSON persistence with schema versioning and
                      timestamped session folders
     post_processing  Equilibrium thermodynamics from saved runs (sibling JSON)
-    plots            Matplotlib visualizations (evap overview + equilibrium
+                     and per-step diagnostics (S_cut, dS, nu, gamma, eps_ev, D)
+    step_reference   Book reference values for one step in a power-law trap
+                     (independent of the trap classes; reference only)
+    plots           Matplotlib visualizations (evap overview + equilibrium
                      state functions + thermal coefficients)
 """
 
-__version__ = "0.1.0"
+from ._version import __version__
 
 # ---------------------------------------------------------------------------
 # Physical constants
@@ -67,6 +70,7 @@ from .solvers import (
     newton_raphson_1var,
     newton_raphson_2var_fused,
     newton_raphson_2var_fused_real,
+    newton_raphson_2var_solve,
 )
 
 # ---------------------------------------------------------------------------
@@ -90,6 +94,7 @@ from .thermodynamics import (
     QuadrupoleTrap,
     OscillatorTrap,
     OscBoxTrap, BoxOscTrap,   
+    QuarticTrap, HarmonicForceTrap,   # new in v0.2.0
     mb_particle_number,
     mb_temperature,
     mb_particle_number_energy_cut,
@@ -110,6 +115,10 @@ from .evaporation import (
     initialize_mb_state,
     run_quantum_evaporation,
     run_mb_evaporation,
+    StepSettings,
+    StepResult,
+    evaporation_step,
+    CondensationReached,
 )
 
 # ---------------------------------------------------------------------------
@@ -128,6 +137,9 @@ from .storage import (
     make_session_dir,
     make_run_filename,
     SCHEMA_VERSION,
+    SUPPORTED_SCHEMA_VERSIONS,
+    run_cut_model,
+    run_model_summary,
 )
 
 # ---------------------------------------------------------------------------
@@ -142,7 +154,17 @@ from .post_processing import (
     process_and_save_mb_run,
     THERMO_SCHEMA_VERSION,
 )
- 
+
+# ---------------------------------------------------------------------------
+# Book reference values for one step (power-law traps; reference only)
+# ---------------------------------------------------------------------------
+from .step_reference import (
+    truncated_ratios,
+    condensation_threshold,
+    rethermalize_power_law,
+    two_phase_step,
+)
+
 # ---------------------------------------------------------------------------
 # Plotting
 # ---------------------------------------------------------------------------
@@ -166,6 +188,7 @@ from .normalization import (
     process_and_save_normalized,
     normalize_session,
     NORM_SCHEMA_VERSION,
+    load_cut_comparison,
 )
  
 # ---------------------------------------------------------------------------
@@ -184,6 +207,8 @@ from .plots_dimensionless import (
     TRAP_COLORS,
     STAT_MARKERS,
     STAT_LINESTYLES,
+    plot_cut_comparison,
+    CUT_LINESTYLES,
 )
 
 
@@ -205,6 +230,7 @@ __all__ = [
     # Traps
     "Trap", "BoxTrap", "QuadrupoleTrap", "OscillatorTrap",
     "OscBoxTrap", "BoxOscTrap", 
+    "QuarticTrap", "HarmonicForceTrap",
     "mb_particle_number", "mb_temperature",
     "mb_particle_number_energy_cut", "mb_temperature_energy_cut",
     "mb_state_functions_pure_geometry",
@@ -220,6 +246,7 @@ __all__ = [
     # Storage
     "save_run", "load_run", "list_runs", "list_sessions",
     "make_session_dir", "make_run_filename", "SCHEMA_VERSION",
+    "SUPPORTED_SCHEMA_VERSIONS", "run_cut_model", "run_model_summary",
     # Post-processing
     "compute_run_thermodynamics", "save_thermodynamics",
     "load_thermodynamics", "process_and_save_run",
@@ -233,11 +260,20 @@ __all__ = [
     # Normalization
     "compute_normalized_run", "save_normalized", "load_normalized",
     "process_and_save_normalized", "normalize_session",
-    "NORM_SCHEMA_VERSION",
+    "NORM_SCHEMA_VERSION", "load_cut_comparison",
     # Dimensionless (normalized) plotting
     "plot_dimensionless_overview", "plot_cp_minus_cv",
     "plot_energies_per_particle", "plot_compressibility",
     "plot_heat_capacities", "plot_n_vs_t",
     "plot_compressibility_regions", "plot_heat_capacities_regions",
     "build_normalized_traps", "TRAP_COLORS", "STAT_MARKERS", "STAT_LINESTYLES",
+    "plot_cut_comparison", "CUT_LINESTYLES",
+    # Converged rethermalization (v0.2.0)
+    "StepSettings", "StepResult", "evaporation_step",
+    "newton_raphson_2var_solve",
+    # Stop at T_c (v0.2.0)
+    "CondensationReached",
+    # Book reference module (v0.2.0)
+    "truncated_ratios", "condensation_threshold",
+    "rethermalize_power_law", "two_phase_step",
 ]

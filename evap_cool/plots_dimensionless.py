@@ -65,12 +65,28 @@ from .normalization import load_normalized
 # One fixed colour per trap/potential, drawn from the colourblind-safe
 # Okabe-Ito palette. The three statistics of a trap are shades of this base
 # (see _stat_color): base for MB, lighter for BE, darker for FD.
+#
+# v0.2.0 adds two traps.  Their colours were chosen against the five above
+# (and against each other) for every statistic shade (_stat_color: base, BE
+# lightened, FD darkened), under normal vision and simulated protan / deutan
+# / tritan vision (OKLab distance x100):
+#   * quartic (delta = 9/4): muted mid blue, between the dark box navy and
+#     the light 2D-box teal.  Worst pair over all shades and vision types is
+#     ~15 (MB) -- above the existing palette's worst pair, box/quadrupole ~11.
+#     (Greens / olives were rejected: they collapse onto the oscillator's
+#     burnt orange under red-green CVD.)
+#   * harmonic_force (delta = 3): deep purple.  It overlaps the oscillator at
+#     early steps (Delta_U / kT0 ~ 0.007), so it must separate from the
+#     oscillator's burnt orange where they diverge: distance ~25 (MB) under
+#     every vision type; worst pair over the other six is ~12 (MB).
 TRAP_COLORS = {
-    "box":       "#1B3A4B",   
+    "box":       "#1B3A4B",
     "quadrupole":"#A0372A",   # bluish green
     "oscillator": "#C46D3B",   # blue (navy)
     "box2d_osc1d": "#4FA8B8",   # vermilion   (the "Box2d" potential)
     "osc2d_box1d": "#E8A87C",   # reddish purple (the "Box1d" potential)
+    "quartic":        "#3F6FA8",   # muted mid blue   (v0.2.0, delta = 9/4)
+    "harmonic_force": "#612C96",   # deep purple      (v0.2.0, harmonic + gravity)
 }
 _FALLBACK_COLOR = "#9e9e9e"
 
@@ -80,6 +96,8 @@ TRAP_LABELS = {
     "oscillator":  "Harmonic Oscillator",
     "box2d_osc1d": "2D Box + 1D Oscillator",
     "osc2d_box1d": "2D Oscillator + 1D Box",
+    "quartic":        "Quartic",
+    "harmonic_force": "Harmonic + gravity",
 }
 
 # Statistic identity -> marker shape (consistent across all traps).
@@ -156,6 +174,11 @@ def _trap_color(key: str):
     key = (key or "").lower()
     if key in TRAP_COLORS:
         return TRAP_COLORS[key]
+    # v0.2.0 traps, checked before the generic substrings below.
+    if "quartic" in key:
+        return TRAP_COLORS["quartic"]
+    if "force" in key or "gravity" in key:
+        return TRAP_COLORS["harmonic_force"]
     if "box2d" in key:
         return TRAP_COLORS["box2d_osc1d"]
     if "box1d" in key:
@@ -168,13 +191,19 @@ def _trap_color(key: str):
         return TRAP_COLORS["box"]
     return _FALLBACK_COLOR
 
-# Canonical order (descending C_trap) + labels for the four main split figures.
-_MAIN_TRAP_ORDER = ["box", "box2d_osc1d", "osc2d_box1d", "oscillator", "quadrupole"]
+# Canonical order (ascending delta) + labels for the four main split figures.
+# delta: box 3/2, box2d_osc1d 2, quartic 9/4, osc2d_box1d 5/2, oscillator 3,
+# harmonic_force 3, quadrupole 9/2.  With only the five v0.1.0 traps present
+# the relative order is the one of v0.1.0, so those figures are unchanged.
+_MAIN_TRAP_ORDER = ["box", "box2d_osc1d", "quartic", "osc2d_box1d",
+                    "oscillator", "harmonic_force", "quadrupole"]
 _MAIN_TRAP_LABELS = {
     "box":         "Box",
     "box2d_osc1d": "2D Box + 1D harmonic",
+    "quartic":     "Quartic",
     "osc2d_box1d": "2D Harmonic + 1D Box",
     "oscillator":  "Harmonic",
+    "harmonic_force": "Harmonic + gravity",
     "quadrupole":  "Quadrupolar",
 }
 
@@ -583,6 +612,24 @@ def _trap_figlegend(fig, traps: Sequence[dict], *, y: float = 0.0):
         )
 
 
+# Height of one extra row of the bottom trap legend (fontsize 10), inches.
+_TRAP_LEGEND_ROW_IN = 0.27
+
+
+def _bottom_legend_rect(fig, traps: Sequence[dict]) -> float:
+    """Bottom of the tight_layout rect that leaves room for the trap legend.
+
+    0.08 (the v0.1.0 value) while the trap legend fits on one row (<= 5
+    traps, so the five-trap figures are unchanged); one extra row height per
+    additional legend row (the seven-trap v0.2.0 figures use two rows).
+    """
+    n = len([t for t in traps if _trap_display(t)])
+    rows = max(1, math.ceil(n / 5))
+    if rows == 1:
+        return 0.08
+    return 0.08 + (rows - 1) * _TRAP_LEGEND_ROW_IN / fig.get_figheight()
+
+
 # ---------------------------------------------------------------------------
 # Labeling: 'old' (two separate, frameless legends) vs 'new' (combined block).
 # Both modes are box-less. `_draw_bottom_legend` is the final layout step of
@@ -608,7 +655,7 @@ def _draw_bottom_legend(fig, traps: Sequence[dict], *, labeling: str,
         _combined_legend(fig, traps)
     else:
         _trap_figlegend(fig, traps)
-        fig.tight_layout(rect=[0, 0.08, 1, top])
+        fig.tight_layout(rect=[0, _bottom_legend_rect(fig, traps), 1, top])
 
 
 def _line_panel(
@@ -746,14 +793,54 @@ def _add_be_fd_divider(ax, traps, key, *, abs_value=True, n_grid=240, label=True
         return
 
     ax.plot(xs, sep, color="0.35", lw=1.2, ls="-.", alpha=0.85, zorder=1)
+    texts = []
     if label:
         idx = np.where(np.isfinite(sep))[0]
         i = idx[max(0, len(idx) // 6)]
-        ax.text(xs[i], sep[i] * 3.0, up_name, color="0.3", fontsize=8,
-                style="italic", ha="left", va="bottom", zorder=3)
+        texts.append(ax.text(xs[i], sep[i] * 3.0, up_name, color="0.3", fontsize=8,
+                             style="italic", ha="left", va="bottom", zorder=3))
         traps = _ordered_relabeled(traps)
-        ax.text(xs[i], sep[i] / 3.0, lo_name, color="0.3", fontsize=8,
-                style="italic", ha="left", va="top", zorder=3)
+        texts.append(ax.text(xs[i], sep[i] / 3.0, lo_name, color="0.3", fontsize=8,
+                             style="italic", ha="left", va="top", zorder=3))
+    return texts
+
+
+def _keep_texts_in_axes(ax, texts, *, pad: float = 0.02) -> None:
+    """Shift each text that sticks out of `ax` back inside the axes.
+
+    The BE / FD region labels of `_add_be_fd_divider` are placed in data
+    coordinates before a panel's axis window is fixed, so a hard-coded window
+    (the B_P panel) can leave a label outside the plot.  A text whose box
+    already lies inside the axes is left untouched, so figures whose labels
+    fit (the archived v0.1.0 figures) are unchanged; a text that sticks out is
+    moved by the smallest shift that puts it `pad` (fraction of the axes size)
+    inside the edge it crossed.
+    """
+    if not texts:
+        return
+    try:
+        renderer = ax.figure.canvas.get_renderer()
+    except AttributeError:                  # backend without a renderer: skip
+        return
+    abox = ax.get_window_extent(renderer)
+    for t in texts:
+        tb = t.get_window_extent(renderer)
+        if (tb.x0 >= abox.x0 and tb.x1 <= abox.x1
+                and tb.y0 >= abox.y0 and tb.y1 <= abox.y1):
+            continue
+        px, py = pad * abox.width, pad * abox.height
+        dx = dy = 0.0
+        if tb.x0 < abox.x0:
+            dx = abox.x0 + px - tb.x0
+        elif tb.x1 > abox.x1:
+            dx = abox.x1 - px - tb.x1
+        if tb.y0 < abox.y0:
+            dy = abox.y0 + py - tb.y0
+        elif tb.y1 > abox.y1:
+            dy = abox.y1 - py - tb.y1
+        anchor = ax.transData.transform(t.get_position())
+        t.set_position(tuple(ax.transData.inverted().transform(
+            (anchor[0] + dx, anchor[1] + dy))))
 
 
 # ---------------------------------------------------------------------------
@@ -896,6 +983,7 @@ def plot_compressibility(
         ("B_P",     r"$B_{P,i} / B_{P,0}$"),
     ]
     fig, axes = plt.subplots(1, 2, figsize=figsize)
+    region_labels = []                       # (ax, texts) of the BE / FD labels
     for ax, (key, title) in zip(axes, panels):
         _line_panel(ax, traps, key, title, abs_value=True,
                     xscale=xs, yscale=ys, reference_lines=reference_lines,
@@ -903,17 +991,25 @@ def plot_compressibility(
                     stat_legend_loc=stat_legend_loc, grid=grid)
         traps = _ordered_relabeled(traps)
         if divide_be_fd:
-            _add_be_fd_divider(ax, traps, key, abs_value=True)
+            texts = _add_be_fd_divider(ax, traps, key, abs_value=True)
             #if key == "kappa_T":
                 #ax.set_xlim(3e-4, 1e-1)
                 #ax.set_ylim(1e2, 1e6)
             if key == "B_P":
                 ax.set_xlim(9e-4, 7e-2)
                 ax.set_ylim(1e1, 1e3)
-    
+            region_labels.append((ax, texts))
+
+    # Keep the region labels inside their panel once the axis windows are
+    # fixed: before tight_layout (so no room is reserved for a stray label)
+    # and again after it (the layout resizes the axes).
+    for ax, texts in region_labels:
+        _keep_texts_in_axes(ax, texts)
     #fig.suptitle(r"Isothermal compressibility & thermal expansion "
                  #r"(normalized $X_i / X_0$)", fontsize=12)
     _draw_bottom_legend(fig, traps, labeling=labeling, top=0.95)
+    for ax, texts in region_labels:
+        _keep_texts_in_axes(ax, texts)
     return fig
 
 
@@ -984,6 +1080,171 @@ def plot_n_vs_t(
                 lw=lw, stat_legend=(labeling == "old"),
                 stat_legend_loc=stat_legend_loc, grid=grid)
     _draw_bottom_legend(fig, traps, labeling=labeling, top=0.97)
+    return fig
+
+
+# =============================================================================
+# Momentum-vs-energy cut comparison (v0.2.0, referee response)
+# =============================================================================
+# Cut model -> line style.  Colour is the trap's base colour (one panel per
+# statistic, so the statistic needs no colour shade of its own).
+CUT_LINESTYLES = {
+    "energy":   "-",    # solid  (the v0.2.0 model)
+    "momentum": "--",   # dashed (the v0.1.0 truncation, v0.2.0 numerics)
+}
+CUT_LABELS = {
+    "energy":   "Energy cut",
+    "momentum": "Momentum cut",
+}
+_CUT_SHORT = {"energy": "E", "momentum": "p"}
+_CUT_ORDER = ("energy", "momentum")
+
+
+def _common_traps(traps_energy: Sequence[dict], traps_momentum: Sequence[dict],
+                  stats: Sequence[str]) -> list:
+    """Pair the traps present in both sets (matched by key), in canonical order.
+
+    Returns ``[(t_energy, t_momentum), ...]`` ordered by `_MAIN_TRAP_ORDER`
+    and relabeled per `_MAIN_TRAP_LABELS` (the energy entry carries the
+    label).  A trap is kept if at least one of `stats` exists in both sets.
+    """
+    by_key_m = {_trap_key(t): t for t in traps_momentum}
+    pairs = []
+    for t_e in _ordered_relabeled(traps_energy):
+        t_m = by_key_m.get(_trap_key(t_e))
+        if t_m is None:
+            continue
+        if any(t_e.get(s) and t_m.get(s) for s in stats):
+            pairs.append((t_e, t_m))
+    return pairs
+
+
+def _cut_handles() -> list:
+    """Neutral line-style key (energy solid / momentum dashed)."""
+    return [
+        plt.Line2D([], [], color="0.2", linestyle=CUT_LINESTYLES[c], lw=1.8,
+                   label=CUT_LABELS[c])
+        for c in _CUT_ORDER
+    ]
+
+
+def plot_cut_comparison(
+    traps_energy: Sequence[dict],
+    traps_momentum: Sequence[dict],
+    *,
+    stats: Sequence[str] = ("mb", "bosons", "fermions"),
+    xscale: str = "log",
+    yscale: str = "linear",
+    labeling: Optional[str] = None,
+    grid: bool = False,
+    figsize: Optional[tuple] = None,
+    lw: float = 1.6,
+    reference_lines: bool = True,
+    cut_legend_loc: str = "best",
+):
+    """Figure 5: N_i/N_0 vs T_i/T_0 under the energy and the momentum cut.
+
+    One panel per statistic in `stats` (in that order; a statistic absent
+    from every common trap is skipped).  Within a panel, trap -> colour (the
+    trap's base colour, `TRAP_COLORS`), cut model -> line style: energy cut
+    solid, momentum cut dashed.  Only traps present in both sets are drawn
+    (matched by trap key), in the ascending-delta order of the other
+    figures.
+
+    In the box (delta = 3/2) the two cuts are the same truncation, so the
+    two curves coincide and read as a single solid line (the dashed
+    momentum curve is drawn over the solid energy one).
+
+    Parameters
+    ----------
+    traps_energy, traps_momentum : sequence of dict
+        Normalized trap structures (`build_normalized_traps`, or the two
+        entries of `evap_cool.normalization.load_cut_comparison`).
+    stats : sequence of str
+        Statistic keys, one panel each ("mb", "bosons", "fermions").
+    xscale, yscale : str
+        Matplotlib axis scales.  Defaults match fig4 (log x, linear y).
+    labeling : {"old", "new"} or None
+        Legend layout as in `plot_n_vs_t`: ``"old"`` (default) draws a
+        frameless "Cut" key inside the first panel and the trap legend at
+        the bottom; ``"new"`` draws the combined Trap x Cut block.
+    grid : bool
+        Background grid on/off (the y=1 / x=1 reference lines are separate).
+    figsize : tuple, optional
+        Default ``(5.2 * n_panels, 5.2)``.
+
+    Returns
+    -------
+    matplotlib.figure.Figure
+    """
+    labeling = _resolve_labeling(labeling)
+    xs = _resolve_scale(xscale, False)
+    ys = _resolve_scale(yscale, False)
+    pairs = _common_traps(traps_energy, traps_momentum, stats)
+    panel_stats = [s for s in stats
+                   if any(t_e.get(s) and t_m.get(s) for t_e, t_m in pairs)]
+    if not panel_stats:
+        raise ValueError(
+            "plot_cut_comparison: no trap / statistic present in both sets "
+            f"(energy keys {[_trap_key(t) for t in traps_energy]}, "
+            f"momentum keys {[_trap_key(t) for t in traps_momentum]}, "
+            f"stats {list(stats)})."
+        )
+    n = len(panel_stats)
+    if figsize is None:
+        figsize = (5.2 * n, 5.2)
+    fig, axes = plt.subplots(1, n, figsize=figsize, squeeze=False)
+    axes = list(axes[0])
+
+    title = r"$N_i / N_0$"
+    for j, (ax, stat) in enumerate(zip(axes, panel_stats)):
+        for t_e, t_m in pairs:
+            color = _trap_color(_trap_key(t_e))
+            for cut, tdict in (("energy", t_e), ("momentum", t_m)):
+                res = tdict.get(stat)
+                if not res or not t_e.get(stat) or not t_m.get(stat):
+                    continue
+                x = _to_float_array(res.get("T"))
+                y = _to_float_array(res.get("N"))
+                if x is None or y is None:
+                    continue
+                k = min(len(x), len(y))
+                ax.plot(
+                    x[:k], y[:k],
+                    color=color, linestyle=CUT_LINESTYLES[cut],
+                    lw=lw, alpha=0.9, solid_capstyle="round",
+                    zorder=2 if cut == "energy" else 2.1,
+                )
+        if reference_lines:
+            ax.axhline(1.0, color="0.6", lw=0.8, ls="--", alpha=0.55, zorder=0)
+            ax.axvline(1.0, color="0.6", lw=0.8, ls="--", alpha=0.55, zorder=0)
+        ax.set_xscale(xs)
+        ax.set_yscale(ys)
+        ax.set_xlabel(_XLABEL, fontsize=11)
+        ax.set_ylabel(title, fontsize=11)
+        ax.set_title(STAT_LABELS.get(stat, stat), fontsize=12)
+        if grid:
+            ax.grid(True, which="both", alpha=0.15)
+        ax.tick_params(axis="both", labelsize=9)
+        if labeling == "old" and j == 0:
+            ax.legend(
+                handles=_cut_handles(), loc=cut_legend_loc, fontsize=8,
+                title="Cut", title_fontsize=8, frameon=False,
+                handlelength=2.4, labelspacing=0.3, borderpad=0.4,
+            )
+
+    legend_traps = [t_e for t_e, _ in pairs]
+    if labeling == "new":
+        fig.tight_layout(rect=[0, _LEGEND_RECT_BOTTOM, 1, 0.97])
+        _combined_legend(
+            fig, legend_traps, title="Potential / Cut",
+            row_specs=[(_CUT_SHORT[c], CUT_LINESTYLES[c],
+                        lambda base: mcolors.to_rgb(base))
+                       for c in _CUT_ORDER],
+        )
+    else:
+        _trap_figlegend(fig, legend_traps)
+        fig.tight_layout(rect=[0, _bottom_legend_rect(fig, legend_traps), 1, 0.97])
     return fig
 
 # =============================================================================
@@ -1107,6 +1368,7 @@ def _combined_legend(
     fig, traps: Sequence[dict], *,
     y0: float = 0.01, height: float = 0.21,
     title: Optional[str] = "Potential / Statistic",
+    row_specs: Optional[Sequence[tuple]] = None,
 ):
     """Draw the combined Trap x Statistic legend in a strip at the figure bottom.
 
@@ -1115,12 +1377,22 @@ def _combined_legend(
     MB / BE / FD. Drawn box-less; the title is centred on the figure, just
     under the panels' x-axis. Call AFTER
     ``fig.tight_layout(rect=[0, _LEGEND_RECT_BOTTOM, 1, top])``.
+
+    `row_specs` replaces the statistic rows with arbitrary ones, each
+    ``(tag, linestyle, shade)`` where ``shade(base_color) -> colour`` (used
+    by `plot_cut_comparison` for the Energy / Momentum rows).  None (the
+    default) draws the statistic rows exactly as before.
     """
     import textwrap
 
-    stats = _present_stats(traps)
+    if row_specs is None:
+        row_specs = [
+            (STAT_SHORT.get(s, s), STAT_LINESTYLES.get(s, "-"),
+             (lambda base, _s=s: _stat_color(base, _s)))
+            for s in _present_stats(traps)
+        ]
     cols = [t for t in traps if _trap_display(t)]
-    n_cols, n_rows = len(cols), len(stats)
+    n_cols, n_rows = len(cols), len(row_specs)
     if n_cols == 0 or n_rows == 0:
         return None
 
@@ -1158,13 +1430,13 @@ def _combined_legend(
         lbl_x = cell_left + col_w * 0.06
         s_x0 = cell_left + col_w * 0.34
         s_x1 = cell_left + col_w * 0.94
-        for ry, stat in zip(row_ys, stats):
-            lax.text(lbl_x, ry, STAT_SHORT.get(stat, stat),
+        for ry, (tag, ls, shade) in zip(row_ys, row_specs):
+            lax.text(lbl_x, ry, tag,
                      ha="left", va="center", fontsize=8,
                      color=label_gray)
             lax.plot([s_x0, s_x1], [ry, ry],
-                     color=_stat_color(base, stat),
-                     linestyle=STAT_LINESTYLES.get(stat, "-"),
+                     color=shade(base),
+                     linestyle=ls,
                      lw=2.0, solid_capstyle="round")
     return lax
 

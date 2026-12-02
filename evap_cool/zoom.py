@@ -6,6 +6,11 @@ Two public entry points share a common dynamic:
   locates the BEC cliff; the fine pass re-seeds a few steps before the
   halt with higher mpmath precision, a tighter `alpha_floor`, and a
   finer Q-schedule, allowing the trajectory to approach mu → 0 closely.
+  With the default `StepSettings` (``stop_at_condensation=True``) the
+  coarse halt is usually `CondensationReached` (the next cut would leave
+  a gas below T_c) rather than the alpha floor; it is treated the same
+  way, and the fine pass approaches T_c with the smaller dQ until it too
+  stops on `CondensationReached` or on `alpha_floor_fine`.
 
 * `run_with_fermi_zoom` — fermions.  Coarse pass uses the standard
   loop; once the polylog evaluation crosses into the analytic-
@@ -33,6 +38,7 @@ import mpmath as mp
 
 from .evaporation import (
     RunOutcome,
+    StepSettings,
     create_result_dict,
     build_cutoff_schedule,
     initialize_quantum_state,
@@ -139,6 +145,22 @@ class ZoomOutcome:
 
 
 # ---------------------------------------------------------------------------
+# Per-state series carried through the stitch
+# ---------------------------------------------------------------------------
+# Every list aligned with N.  Omega_cut[0] of the fine pass is None (its
+# seed state was not produced by a fine cut) and is dropped with the seed.
+_STATE_KEYS = ("N", "T", "Mu", "E", "Omega", "Omega_cut")
+
+
+def _series(results: dict, key: str) -> list:
+    """results[key], or a None list aligned with N if the dict lacks it
+    (results dicts built before Omega_cut existed)."""
+    if key in results:
+        return results[key]
+    return [None] * len(results["N"])
+
+
+# ---------------------------------------------------------------------------
 # Helper: extract state vector at a given index
 # ---------------------------------------------------------------------------
 def _state_at(results: dict, i: int) -> Tuple[float, float, float, float, float]:
@@ -174,6 +196,7 @@ def run_with_bec_zoom(
     backoff: int = 5,
     restore_dps: bool = True,
     verbose: bool = True,
+    settings: Optional[StepSettings] = None,
 ) -> Tuple[dict, ZoomOutcome]:
     """Run a coarse evaporation pass, then zoom in on the BEC approach.
 
@@ -195,7 +218,8 @@ def run_with_bec_zoom(
     dQ_fine, n_steps_fine : float, int
         Stage-2 Q-schedule (anchored at the seed Q).
     dT, dmu : float
-        NR initial offsets, passed through unchanged to both stages.
+        NR initial offsets, passed through unchanged to both stages
+        (used only by the single-correction solver, StepSettings.legacy()).
     sign : int
         +1 for bosons (zoom is meaningful), -1 for fermions (alpha_floor
         is ignored by the loop, but stage 2 still gives finer resolution).
@@ -217,6 +241,9 @@ def run_with_bec_zoom(
         equilibrium calculations on the final state).
     verbose : bool
         Print stage banners and seed diagnostics.
+    settings : StepSettings or None
+        Rethermalization solver settings, passed unchanged to both stages
+        (None -> the `run_quantum_evaporation` default, converged).
 
     Returns
     -------
@@ -245,6 +272,7 @@ def run_with_bec_zoom(
             coarse, trap, N0,
             n_steps=n_steps_coarse, dT=dT, dmu=dmu, sign=sign,
             alpha_floor=alpha_floor_coarse, verbose=verbose,
+            settings=settings,
         )
 
         # If coarse never halted, the schedule was too short or alpha_floor
@@ -306,6 +334,7 @@ def run_with_bec_zoom(
             fine, trap, seed_N,                # local N0 for fine-stage Nf
             n_steps=n_steps_fine, dT=dT, dmu=dmu, sign=sign,
             alpha_floor=alpha_floor_fine, verbose=verbose,
+            settings=settings,
         )
 
         # ------------------------------------------------------------------
@@ -313,8 +342,9 @@ def run_with_bec_zoom(
         # ------------------------------------------------------------------
         combined = create_result_dict()
 
-        for key in ("N", "T", "Mu", "E", "Omega"):
-            combined[key] = list(coarse[key][:seed_index + 1]) + list(fine[key][1:])
+        for key in _STATE_KEYS:
+            combined[key] = (list(_series(coarse, key)[:seed_index + 1])
+                             + list(_series(fine, key)[1:]))
 
         # Q for the merged trajectory: coarse cuts that produced states
         # 1..seed_index (= coarse["Q"][:seed_index]) followed by the fine
@@ -367,8 +397,9 @@ def _stitch(coarse: dict, fine: dict, seed_index: int,
     normalized plots.
     """
     combined = create_result_dict()
-    for key in ("N", "T", "Mu", "E", "Omega"):
-        combined[key] = list(coarse[key][:seed_index + 1]) + list(fine[key][1:])
+    for key in _STATE_KEYS:
+        combined[key] = (list(_series(coarse, key)[:seed_index + 1])
+                         + list(_series(fine, key)[1:]))
 
     n_fine_committed = len(fine["N"]) - 1
     combined["Q"] = (
@@ -401,6 +432,7 @@ def run_with_fermi_zoom(
     backoff: int = 5,
     restore_dps: bool = True,
     verbose: bool = True,
+    settings: Optional[StepSettings] = None,
 ) -> Tuple[dict, ZoomOutcome]:
     """Run a coarse fermion pass, then zoom in through the mpc-degeneracy halt.
 
@@ -435,7 +467,8 @@ def run_with_fermi_zoom(
     dQ_fine, n_steps_fine : float, int
         Stage-2 Q-schedule (anchored at the seed Q).
     dT, dmu : float
-        NR initial offsets, passed through unchanged to both stages.
+        NR initial offsets, passed through unchanged to both stages
+        (used only by the single-correction solver, StepSettings.legacy()).
     sign : int
         Statistics sign. Defaults to -1 (fermions) — the only case this
         function is designed for.  Passing +1 will work but does *not*
@@ -454,6 +487,9 @@ def run_with_fermi_zoom(
         If True (default), the previous `mp.mp.dps` is restored on exit.
     verbose : bool
         Print stage banners and seed diagnostics.
+    settings : StepSettings or None
+        Rethermalization solver settings, passed unchanged to both stages
+        (None -> the `run_quantum_evaporation` default, converged).
 
     Returns
     -------
@@ -482,6 +518,7 @@ def run_with_fermi_zoom(
             coarse, trap, N0,
             n_steps=n_steps_coarse, dT=dT, dmu=dmu, sign=sign,
             real_part_on_mpc=False, verbose=verbose,
+            settings=settings,
         )
 
         # If coarse never halted, there's nothing for stage 2 to rescue.
@@ -544,6 +581,7 @@ def run_with_fermi_zoom(
             fine, trap, seed_N,                # local N0 for fine-stage Nf
             n_steps=n_steps_fine, dT=dT, dmu=dmu, sign=sign,
             real_part_on_mpc=False, verbose=verbose,
+            settings=settings,
         )
 
         # ------------------------------------------------------------------

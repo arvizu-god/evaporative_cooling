@@ -422,3 +422,93 @@ def load_normalized(path: Union[str, Path]) -> dict:
             f"by this version of evap_cool (supported: {_SUPPORTED_NORM_SCHEMAS})."
         )
     return payload
+
+# ---------------------------------------------------------------------------
+# Momentum-vs-energy comparison (v0.2.0): two sessions side by side
+# ---------------------------------------------------------------------------
+def _session_source_runs(session_dir: Path) -> list[Path]:
+    """Source run files of a session (no ``*_thermo`` / ``*_norm`` siblings)."""
+    return [p for p in list_runs(session_dir, include_thermo=False)
+            if not p.stem.endswith("_norm")]
+
+
+def _check_session_cut_model(session_dir: Path, expected: str,
+                             role: str) -> list[Path]:
+    """Raise unless every source run of `session_dir` has cut model `expected`.
+
+    Returns the source runs.  `role` names the argument in the message.
+    """
+    from .storage import run_cut_model   # local: keeps the module's imports as before
+
+    if not session_dir.is_dir():
+        raise ValueError(f"{role}: {session_dir} is not a directory.")
+    runs = _session_source_runs(session_dir)
+    if not runs:
+        raise ValueError(f"{role}: no source run files in {session_dir}.")
+    models = {}
+    for p in runs:
+        models.setdefault(run_cut_model(load_run(p)), []).append(p.name)
+    if set(models) != {expected}:
+        detail = "; ".join(f"{m}: {', '.join(sorted(v))}"
+                           for m, v in sorted(models.items()))
+        raise ValueError(
+            f"{role}: expected every run in {session_dir} to use the "
+            f"{expected!r} cut, found {detail}."
+        )
+    return runs
+
+
+def _needs_normalization(run_path: Path) -> bool:
+    """True if `run_path` has no ``*_norm.json`` or it is older than its sources."""
+    norm = _default_norm_path(run_path)
+    if not norm.exists():
+        return True
+    t_norm = norm.stat().st_mtime
+    sources = [run_path, _default_thermo_path(run_path)]
+    return any(p.exists() and p.stat().st_mtime > t_norm for p in sources)
+
+
+def load_cut_comparison(
+    session_energy: Union[str, Path],
+    session_momentum: Union[str, Path],
+    *,
+    verbose: bool = False,
+) -> dict:
+    """Load an energy-cut and a momentum-cut session for the comparison figure.
+
+    Each session is checked with `run_cut_model` on every source run
+    (``session_energy`` must be all "energy", ``session_momentum`` all
+    "momentum"; a mixed or swapped session raises ValueError).  A session
+    is normalized (`normalize_session`) only if one of its runs has no
+    ``*_norm.json`` sibling or one older than the run / thermo file, so an
+    up-to-date session is never rewritten.  Both are then loaded with
+    `evap_cool.plots_dimensionless.build_normalized_traps`.
+
+    Note: a schema-1 session (e.g. data/paper_run, the v0.1.0 record) reads
+    as "momentum" and is accepted as `session_momentum`; it differs from a
+    v0.2.0 momentum session in numerics and trap conventions (see
+    evap_cool/legacy.py).
+
+    Returns
+    -------
+    dict
+        ``{"energy": traps, "momentum": traps}``, each a list in the
+        `build_normalized_traps` format.
+    """
+    # Local import: plots_dimensionless imports this module.
+    from .plots_dimensionless import build_normalized_traps
+
+    out = {}
+    for role, sess, model in (("session_energy", session_energy, "energy"),
+                              ("session_momentum", session_momentum, "momentum")):
+        sess = Path(sess)
+        runs = _check_session_cut_model(sess, model, role)
+        if any(_needs_normalization(p) for p in runs):
+            written = normalize_session(sess, verbose=verbose)
+            if verbose:
+                print(f"  {role}: normalized {len(written)} run(s) in {sess}")
+        traps = build_normalized_traps(sess)
+        if not traps:
+            raise ValueError(f"{role}: no normalized traps in {sess}.")
+        out[model] = traps
+    return out

@@ -2,71 +2,60 @@
 
 Evaporation kernels (used by the MB loop)
 -----------------------------------------
-  - `mb_particle_number` : trap-independent, used directly by the MB
-    evaporation loop.
-  - `mb_temperature`     : shared kernel parameterized by the density-of-
-    states exponent `s`. Trap classes invoke this from their own
-    `mb_temperature` method.
   - `mb_particle_number_energy_cut`, `mb_temperature_energy_cut` : the
-    same two kernels for the energy cut; both depend on `s`.  Trap
-    classes dispatch to them when their cut model is "energy".
+    kernels of the evaporation model (energy cut, book sec:MB); both
+    depend on the density-of-states exponent `s`.  Trap classes dispatch
+    to them for cut_model="energy", the default since v0.2.0.
+  - `mb_particle_number`, `mb_temperature` : the v0.1.0 momentum-cut
+    kernels (cut_model="momentum", legacy).  `mb_particle_number` is
+    trap-independent; `mb_temperature` is parameterized by `s`.
 
-Momentum cut vs energy cut
+Energy cut vs momentum cut
 --------------------------
 With η = Q/T and P(s, x) = γ(s, x)/Γ(s) the regularized lower incomplete
 gamma function:
 
-  - momentum cut (v0.1.0):
+  - energy cut (the model; every atom with p²/2m + U(r) > ε_c leaves):
+        N1/N0 = P(s, η),    T1/T0 = P(s+1, η) / P(s, η)
+    Both depend on s.
+  - momentum cut (v0.1.0 legacy, |p| <= q_c at every r):
         N1/N0 = erf(√η) − (2/√π) √η e^{−η} = P(3/2, η)
     for EVERY trap.  The particle loss is independent of s; the geometry
     enters only through the energy ratio.  That is the classical-limit
     signature of the momentum cut.
-  - energy cut:
-        N1/N0 = P(s, η),    T1/T0 = P(s+1, η) / P(s, η)
-    Both depend on s.
   - The two are identical at s = 3/2 (the box).
 
 Equilibrium kernels (used by post-processing)
 ---------------------------------------------
-In the classical limit α → −∞, every polylog ratio g_{ν+k}/g_ν collapses
-to 1, so the quantum expressions for the equilibrium thermodynamics
-reduce to closed-form algebraic functions of (s, N, T, α). See the
-unified summary in `mb_limit_based.pdf`, Sec. 5:
+In the classical limit every k_s(α) = e^α, so the ratios r_± of the book
+(sec:thermo-general, Eq. MB-thermo) are 1 and the equilibrium functions of
+a power-law trap with exponent s (book δ) are closed forms in (s, N, T, α):
 
-    N      = A(T) e^α                       (defines α = ln(N/A(T)))
-    E      = s N kB T                                       [unchanged]
-    Ω      = -N kB T                                        [unchanged]
-    P      = N kB T / V_g                                   [unchanged]
-    S      = N kB (s+1) { ln(V/Nλ³) + 1 }   = N kB (s+1) (1 - α)
-    H      = (s+1) N kB T                                   [unchanged]
-    F      = -N kB T (s+1) { ln(V/Nλ³) - 1 } = N kB T (s+1) (α + 1)
-    G      = N kB T ln(V/Nλ³)                = -N kB T α
-    C_V    = s N kB                                         [unchanged]
-    C_P    = (s+1) N kB                                     [unchanged]
-    κ_T    = V_g / (N kB T)                                 [unchanged]
-    B_P    = 1 / T                                          [unchanged]
+    N      = N_T(T) e^α                     (defines α = ln(N/N_T(T)))
+    E      = s N kB T
+    Ω      = -N kB T
+    P      = N kB T / V_g                   (generalized pressure, -Ω/V_g)
+    S      = N kB (s + 1 - α)               (= (E - µN - Ω)/T)
+    H      = (s+1) N kB T                   (= E - Ω)
+    F      = N kB T (α - 1)                 (= Ω + µN)
+    G      = N kB T α                       (= µN)
+    C_V    = s N kB
+    C_P    = (s+1) N kB
+    κ_T    = V_g / (N kB T)
+    B_P    = 1 / T
 
-Revision (June 2026, per Poveda-Cuevas)
----------------------------------------
-S, F, G were updated to the closed forms above, expressed through the
-thermal wavelength as  ln(V/Nλ³).  Ω, E, P, H and all four thermal
-coefficients are unchanged.
+These are the classical limits of the quantum kernels in `equilibrium.py`
+(F = NkT[α - r_+] -> NkT(α - 1), etc.).  α is taken from the trap's own
+N_T(T) = `_prefactor_N`, so the kernel never forms λ or V_g/λ³ (V_g is not
+a volume except for the box) and is unit-safe for every trap.
 
-Two implementation points are worth recording explicitly:
-
-  * **ln(V/Nλ³) is evaluated as -α, not as a literal log.**  For the box
-    A(T) = V/λ³, so  ln(V/Nλ³) = ln(A(T)/N) = -α  exactly.  For the other
-    geometries (oscillator, quadrupole, the two mixed traps) `V_g` is NOT
-    a volume — it is 1/ω³, 1/Ā³, or a fixed literal scale — so the literal
-    quotient V_g/λ³ is dimensionally inconsistent and unit-system
-    dependent.  Using -α (with the trap-correct A(T) = `_prefactor_N`)
-    keeps the kernel dimensionless, unit-safe, and identical to the box
-    λ-form, with no per-trap MB code.
-
-  * **Earlier (superseded) forms.**  Prior to this revision the kernel
-    used  S = N kB [(s+1) - α],  F = N kB T (α - 1),  G = N kB T α  — the
-    canonical, Sackur-Tetrode-consistent classical limit.  They are kept
-    here only as a record; the active expressions are those above.
+Legacy free energy (v0.1.0)
+---------------------------
+v0.1.0 returned F = N kB T (α + 1), which does not satisfy F = Ω + µN and is
+not the classical limit of the quantum F (audit finding H4).  It stays
+reachable through ``f_convention="v0.1.0"`` (recorded in
+`evap_cool.legacy.LEGACY_MB_F_CONVENTION`); the default is
+``f_convention="book"``.  S and G of v0.1.0 already equal the book forms.
 
 In contrast to the quantum case, µ and E are not independent state
 variables: given (N, T) and the trap-specific A(T), both are fixed. The
@@ -81,6 +70,10 @@ avoided exactly as it is for the quantum equilibrium kernel.
 import mpmath as mp
 import scipy.special as ss
 from ..constants import ConstantsSI, ConstantsEV
+
+# Free-energy conventions accepted by mb_state_functions_pure_geometry.
+# "book": F = NkT(alpha - 1) (default); "v0.1.0": F = NkT(alpha + 1) (legacy, H4).
+_F_CONVENTIONS = ("book", "v0.1.0")
 
 
 def thermal_wavelength(T):
@@ -263,48 +256,58 @@ def mb_temperature_energy_cut(s, Q, T):
 # ---------------------------------------------------------------------------
 # Equilibrium thermodynamics — Maxwell-Boltzmann limit
 # ---------------------------------------------------------------------------
-def mb_state_functions_pure_geometry(s, N, T, alpha, V_g, kB):
+def mb_state_functions_pure_geometry(s, N, T, alpha, V_g, kB, f_convention="book"):
     """Closed-form MB state functions for any pure-geometry trap.
 
     Maxwell-Boltzmann is statistics-independent (no `sign` argument), and
-    every polylog ratio collapses to unity. The returned dict carries
+    every polylog ratio collapses to unity.  The returned dict carries
     Mu and E in addition to the six state functions, since in the MB
     limit these are determined by (N, T) rather than supplied as inputs.
 
-    S, F, G follow the June-2026 revision (see module docstring):
+    Book forms (sec:thermo-general, Eq. MB-thermo), with NkT = N kB T:
 
-        S = N kB (s+1) { ln(V/Nλ³) + 1 }
-        F = -N kB T (s+1) { ln(V/Nλ³) - 1 }
-        G =  N kB T ln(V/Nλ³)
+        Ω = -NkT,          E = s NkT,         P = NkT / V_g,
+        S = N kB (s+1-α),  H = (s+1) NkT,
+        F = NkT (α - 1)  = Ω + µN,            G = NkT α = µN.
 
-    with the log term evaluated as  ln(V/Nλ³) = ln(A(T)/N) = -α.  This is
-    the box λ-form exactly, and the correct dimensionless generalization
-    for every other geometry (where V_g is not a volume).  Ω, P, H, E are
-    unchanged from the canonical classical limit.
+    Legacy: ``f_convention="v0.1.0"`` returns the v0.1.0 free energy
+    F = NkT (α + 1) (audit finding H4); every other key is the same in
+    both conventions.
 
     Parameters
     ----------
     s : float
-        Density-of-states exponent. 1.5 = box, 2 = box2d_osc1d,
+        Density-of-states exponent (book δ). 1.5 = box, 2 = box2d_osc1d,
         2.5 = osc2d_box1d, 3 = oscillator, 4.5 = quadrupole.
     N, T : float
         Particle number and temperature.
     alpha : float
-        Reduced chemical potential α = µ/(kB T) = ln(N / A(T)). The caller
-        computes this from (N, T) via the trap-specific A(T) prefactor
-        (see `Trap.mb_alpha`); this kernel does not know about A(T).
+        Reduced chemical potential α = µ/(kB T) = ln(N / N_T(T)).  The
+        caller computes this from (N, T) via the trap-specific N_T(T)
+        (see `Trap.mb_alpha`); this kernel does not know about N_T.
     V_g : float
-        Trap global volume. Constant for a given trap. Enters only the
-        pressure P = N kB T / V_g (unchanged by the revision); it is NOT
-        used to form the log term, which is taken as -α (see above).
+        Generalized volume of the trap (book V, Table 2.1).  Enters only
+        the pressure P = N kB T / V_g.
     kB : float
         Boltzmann constant in the trap's unit system.
+    f_convention : {"book", "v0.1.0"}
+        Free-energy convention.  "book" (default): F = NkT(α - 1);
+        "v0.1.0": F = NkT(α + 1).
 
     Returns
     -------
     dict
         Keys: Omega, S, P, H, F, G, alpha, Mu, E. Values are mpf.
+
+    Raises
+    ------
+    ValueError
+        Unknown `f_convention`.
     """
+    if f_convention not in _F_CONVENTIONS:
+        raise ValueError(
+            f"f_convention must be one of {_F_CONVENTIONS}, got {f_convention!r}."
+        )
     T = mp.mpf(T)
     N = mp.mpf(N)
     alpha = mp.mpf(alpha)
@@ -312,18 +315,20 @@ def mb_state_functions_pure_geometry(s, N, T, alpha, V_g, kB):
     NkT = N * kB * T              # appears in nearly every formula
     Mu = alpha * kB * T
 
-    # ln(V/Nλ³) = ln(A(T)/N) = -α  for every trap (A(T) = _prefactor_N).
-    # Box: A(T) = V/λ³, so this is literally ln(V/Nλ³). Other traps: V_g is
-    # not a volume, so the literal λ-form would be unit-inconsistent; -α is
-    # the dimensionless, unit-safe generalization.
+    # ln(N_T/N) = -α for every trap (N_T = _prefactor_N).  For the box this
+    # is ln(V/Nλ³); the expressions below keep the v0.1.0 operation order,
+    # so legacy results stay bit-identical.
     log_term = -alpha
 
     Omega = -NkT
     P     = NkT / V_g                                  # = -Omega / V_g
-    S     = N * kB * (log_term + (s + 1))          # Nk(s+1){ln(V/Nλ³)+1}
+    S     = N * kB * (log_term + (s + 1))              # Nk(s + 1 - α)
     H     = (s + 1) * NkT
-    F     = -NkT * (log_term - 1)            # -NkT(s+1){ln(V/Nλ³)-1}
-    G     = -NkT * log_term                             # NkT·ln(V/Nλ³) = -NkT·α
+    if f_convention == "book":
+        F = NkT * (alpha - 1)                          # Ω + µN
+    else:                                              # "v0.1.0" (H4)
+        F = -NkT * (log_term - 1)                      # NkT(α + 1)
+    G     = -NkT * log_term                            # NkT α = µN
     E     = s * NkT
 
     return {
@@ -343,8 +348,7 @@ def mb_thermal_coefficients_pure_geometry(s, N, T, V_g, kB):
     """Closed-form MB thermal coefficients for any pure-geometry trap.
 
     No polylog evaluations; no `alpha` needed (it cancels out of the
-    classical-limit expressions). Statistics-independent. Unchanged by the
-    June-2026 revision.
+    classical-limit expressions). Statistics-independent.
 
     Parameters
     ----------

@@ -5,12 +5,17 @@ Each truncation step multiplies (N, E, Omega) by ratios X_1/X_0 of the form
 (sum of PolylogTerms) / g_full(order, alpha).  Two truncation models are
 provided:
 
-  - pure_geometry_recurrences(s): the momentum cut of v0.1.0 (paper eq. 27).
-    States with p^2/2m > eps_c are removed at every position r, regardless
-    of the trapping potential U(r).
-  - energy_cut_recurrences(s): the energy cut.  An atom escapes iff its
-    total energy p^2/2m + U(r) exceeds eps_c; with g(eps) ~ eps^(s-1) this
-    reduces to the lower incomplete Bose/Fermi integral g_inc.
+  - energy_cut_recurrences(s): the energy cut, the evaporation model of the
+    book (sec:step) and the default of Trap.cut_model since v0.2.0.  An
+    atom escapes iff its total energy p^2/2m + U(r) exceeds eps_c; with
+    g(eps) ~ eps^(s-1) this reduces to the lower incomplete Bose/Fermi
+    integral g_inc.  Its Omega ratio is Omega_cut/Omega0, the grand
+    potential of the truncated cloud (book Eq. Scut), not the equilibrium
+    Omega_1 after rethermalization.
+  - pure_geometry_recurrences(s): the momentum cut of v0.1.0 (paper eq. 27),
+    kept as a frozen legacy option (cut_model="momentum").  States with
+    p^2/2m > eps_c are removed at every position r, regardless of the
+    trapping potential U(r).
 
 The two coincide identically at s = 3/2, for every alpha, eta and both
 statistics: in the box U = 0 on the support of the cloud, so kinetic and
@@ -161,8 +166,11 @@ def energy_cut_recurrences(s: float) -> dict[str, Recurrence]:
 
     The Omega boundary term comes from integrating the truncated grand
     potential  int_0^eta t^(s-1) (-/+ ln(1 -/+ e^(alpha - t))) dt / Gamma(s)
-    by parts.  The truncated Omega is diagnostic only: the rethermalization
-    Newton-Raphson uses N and E alone.
+    by parts.  Applied to the equilibrium Omega0 it gives Omega_cut (book
+    Eq. BE-Ocutp), which enters the entropy of the truncated cloud,
+    T0 S_cut = E1 - mu0 N1 - Omega_cut.  The rethermalization Newton-Raphson
+    uses N and E alone, and the grand potential after the step is the
+    equilibrium Omega_1 = -E1/s != Omega_cut (see evap_cool.evaporation).
 
     At s = 3/2 this reproduces pure_geometry_recurrences(1.5) identically
     (see the module docstring).

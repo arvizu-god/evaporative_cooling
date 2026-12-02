@@ -50,12 +50,17 @@ Implementation map
     C_V, C_P, kappa_T, B_P        → `Trap.equilibrium_thermal_coefficients`
                                     → `equilibrium_thermal_coefficients_pure_geometry(s=1.5, V_g=V)`
     Global volume V_g             → `BoxTrap.volume_global = V`
-    Truncation-step recurrences   → `pure_geometry_recurrences(1.5)`  (cut_model="momentum", default)
-                                    or `energy_cut_recurrences(1.5)`  (cut_model="energy"),
+    Truncation-step recurrences   → `energy_cut_recurrences(1.5)`  (cut_model="energy", default since v0.2.0)
+                                    or `pure_geometry_recurrences(1.5)`  (cut_model="momentum", v0.1.0 legacy),
                                     consumed by `Trap.truncated_NEO`; identical at s = 3/2
     MB-limit post-cut temperature → `Trap.mb_temperature`
-                                    via `maxwell_boltzmann.mb_temperature(s=1.5, ...)`
-                                    or `mb_temperature_energy_cut` (cut_model="energy")
+                                    via `maxwell_boltzmann.mb_temperature_energy_cut(s=1.5, ...)`
+                                    or `mb_temperature` (cut_model="momentum")
+
+Evaporation model (book sec:box): the energy cut removes every atom with
+p^2/2m + U(r) > eps_c.  In the box U = 0 on the support of the gas, so it
+is the same as the momentum cut |p| <= q_c of v0.1.0, for every alpha, eta
+and statistics: the default change of v0.2.0 does not change box results.
 
 This file therefore contains only:
   - the trap-specific equations of state  N(T, mu), E(T, mu),
@@ -85,7 +90,7 @@ class BoxTrap(Trap):
         m: float = ConstantsSI.m_Na23,
         h: float = ConstantsSI.h,
         kB: float = ConstantsSI.kB,
-        cut_model: str = "momentum",
+        cut_model: str = "energy",
     ):
         super().__init__(
             name="box",

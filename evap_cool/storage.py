@@ -32,11 +32,29 @@ precision used in the polylog inner loop, but the saved time series is
 for plotting and downstream analysis, not for resuming computation;
 callers who need bit-exact reproducibility should rerun from `parameters`.
 
+Schema versions
+---------------
+* Schema 1 (v0.1.0 and the pre-release energy-cut sessions of Sept. 2026;
+  the archived dataset ``data/paper_run/``).  `metadata.trap` from
+  `Trap.describe()`; no package version; the truncation model is recorded
+  only by the later schema-1 writers.
+* Schema 2 (v0.2.0).  Every file is self-describing: `metadata` adds
+  `package_version` (from ``evap_cool/_version.py``), and stage 1 writes
+  `parameters.cut_model` and `parameters.step_settings`
+  (`StepSettings.to_metadata()` for the quantum runs, None for MB runs,
+  which have no rethermalization solve).  `results` may contain None
+  entries (e.g. `Omega_cut[0]`, the initial state, which no cut produced).
+
+`load_run` reads both.  `run_model_summary` condenses what a file says
+about the model that produced it (schema, package version, cut model,
+step settings, trap and trap conventions).
+
 The truncation model of a run ("momentum" or "energy") is recorded twice:
 in `metadata.trap.cut_model` (from `Trap.describe()`) and, for runs written
-by stage 1, in `parameters.cut_model`.  Runs saved before the cut-model
-switch carry neither; `run_cut_model` reads them as "momentum", the only
-truncation v0.1.0 had.
+by stage 1, in `parameters.cut_model`.  Schema-1 runs saved before the
+cut-model switch carry neither; `run_cut_model` reads them as "momentum",
+the only truncation v0.1.0 had.  A schema-2 run without either field is
+malformed and `run_cut_model` raises.
 
 This module knows nothing about traps directly: it consumes whatever
 `Trap.describe()` returns. That keeps storage decoupled from the
@@ -52,11 +70,20 @@ from datetime import datetime
 from pathlib import Path
 from typing import Any, Optional, Union
 
+from ._version import __version__ as _PACKAGE_VERSION
 from .evaporation import RunOutcome
 from .thermodynamics.base import Trap
 
 
-SCHEMA_VERSION = 1
+#: Schema written by `save_run`.
+SCHEMA_VERSION = 2
+
+#: Schemas `load_run` accepts: 1 (v0.1.0, data/paper_run) and 2 (v0.2.0).
+SUPPORTED_SCHEMA_VERSIONS = (1, 2)
+
+# Trap.describe() fields shared by every trap (Trap.describe in base.py);
+# everything else a trap records is a trap convention / parameter.
+_GENERIC_TRAP_KEYS = ("name", "s", "kB", "trap_class", "cut_model")
 
 
 # Date / time formats for session folders. Chosen for:
@@ -87,11 +114,16 @@ def _to_float(x: Any) -> Optional[float]:
 
 
 def _serialize_results(results: dict) -> dict:
-    """Convert a results dict (possibly containing mpf values) for JSON."""
+    """Convert a results dict (possibly containing mpf values) for JSON.
+
+    List entries are cast with `_to_float`; None entries (e.g.
+    `Omega_cut[0]`: the initial state was not produced by a cut) are kept
+    as None, i.e. JSON null, so every list stays aligned with `N`.
+    """
     out = {}
     for key, vals in results.items():
         if isinstance(vals, list):
-            out[key] = [_to_float(v) for v in vals]
+            out[key] = [None if v is None else _to_float(v) for v in vals]
         else:
             out[key] = vals
     return out
@@ -263,6 +295,12 @@ def save_run(
 
     Notes
     -----
+    The file is written with schema `SCHEMA_VERSION` (2) and records the
+    package version as `metadata.package_version`.  Pass the truncation
+    model and the step settings in `parameters` (`cut_model`,
+    `step_settings`, as stage 1 does) so the run is self-describing; the
+    trap's cut model is recorded in any case through `metadata.trap`.
+
     A snapshot of the final committed thermodynamic state is added to
     `metadata` automatically.  For quantum runs this populates
     `N_last`, `T_last`, `Mu_last`, `E_last`; Maxwell-Boltzmann runs
@@ -281,6 +319,7 @@ def save_run(
 
     metadata: dict[str, Any] = {
         "schema_version": SCHEMA_VERSION,
+        "package_version": _PACKAGE_VERSION,
         "saved_at": datetime.now().isoformat(timespec="seconds"),
     }
     if trap is not None:
@@ -319,8 +358,10 @@ def load_run(path: Union[str, Path]) -> dict:
     -------
     dict
         The full payload with keys `parameters`, `metadata`, `results`.
-        Schema version is checked against the current `SCHEMA_VERSION`;
-        unknown versions raise rather than silently misinterpret.
+        The schema version is checked against `SUPPORTED_SCHEMA_VERSIONS`
+        (1: v0.1.0 / data/paper_run, 2: v0.2.0); unknown versions raise
+        rather than silently misinterpret.  The payload is returned as
+        stored: schema-1 files are not upgraded.
     """
     path = Path(path)
     with open(path) as f:
@@ -335,22 +376,29 @@ def load_run(path: Union[str, Path]) -> dict:
             f"Re-save to upgrade.",
             stacklevel=2,
         )
-    elif schema != SCHEMA_VERSION:
+    elif schema not in SUPPORTED_SCHEMA_VERSIONS:
         raise ValueError(
             f"{path}: schema_version {schema} not supported by this "
-            f"version of evap_cool (expected {SCHEMA_VERSION}). "
+            f"version of evap_cool (expected one of "
+            f"{SUPPORTED_SCHEMA_VERSIONS}). "
             f"Either downgrade evap_cool or migrate the file."
         )
 
     return payload
 
 
+def _schema_of(payload: dict) -> Optional[int]:
+    """`metadata.schema_version` of a payload (None for pre-versioned files)."""
+    return (payload.get("metadata") or {}).get("schema_version")
+
+
 def run_cut_model(payload: dict) -> str:
     """Return the truncation model a saved run was produced with.
 
     Looks at `parameters["cut_model"]` first, then at
-    `metadata["trap"]["cut_model"]` (from `Trap.describe()`).  Runs saved
-    before the cut-model switch carry neither and are read as "momentum".
+    `metadata["trap"]["cut_model"]` (from `Trap.describe()`).  Schema-1 (and
+    pre-versioned) runs saved before the cut-model switch carry neither and
+    are read as "momentum", the only truncation v0.1.0 had.
 
     Parameters
     ----------
@@ -361,12 +409,125 @@ def run_cut_model(payload: dict) -> str:
     -------
     str
         "momentum" or "energy".
+
+    Raises
+    ------
+    ValueError
+        A schema-2 (or later) run records neither field: v0.2.0 files are
+        self-describing, so a missing cut model means a malformed file,
+        not a v0.1.0 one.
     """
     model = (payload.get("parameters") or {}).get("cut_model")
     if model is None:
         trap_meta = (payload.get("metadata") or {}).get("trap") or {}
         model = trap_meta.get("cut_model")
-    return "momentum" if model is None else model
+    if model is not None:
+        return model
+    schema = _schema_of(payload)
+    if schema is None or schema == 1:
+        return "momentum"
+    raise ValueError(
+        f"schema_version {schema} run records no cut model (neither "
+        f"parameters.cut_model nor metadata.trap.cut_model); schema >= 2 "
+        f"files must be self-describing."
+    )
+
+
+def _trap_conventions(trap_meta: dict, schema: Optional[int]) -> dict:
+    """Trap-specific fields of `Trap.describe()`, plus their reading.
+
+    Copies every non-generic field (geometry, V_g, omega, A_bar, m, h, ...)
+    and adds, where it applies:
+
+    * ``geometry`` for a QuadrupoleTrap that does not record one: schema-1
+      files predate the field, and v0.1.0 had only the spherical
+      U = A r ("spherical", recorded as implied).
+    * ``V_g_convention`` for the mixed traps: "book" when V_g equals the
+      book generalized volume (L / (omega_x omega_y) or Sigma / omega_z),
+      "override" otherwise (v0.1.0 used the literal (100 um)^3).
+    * ``isotropic`` for OscillatorTrap / HarmonicForceTrap.
+
+    Only the stored fields are read; no trap object is built.
+    """
+    conv = {k: v for k, v in trap_meta.items() if k not in _GENERIC_TRAP_KEYS}
+    cls = trap_meta.get("trap_class")
+
+    if cls == "QuadrupoleTrap" and "geometry" not in conv:
+        if schema is None or schema == 1:
+            conv["geometry"] = "spherical"
+            conv["geometry_source"] = "implied (schema 1: v0.1.0 had only U = A r)"
+        else:
+            conv["geometry"] = None
+
+    def _close(a, b) -> bool:
+        return abs(a - b) <= 1e-12 * max(abs(a), abs(b))
+
+    V_g = conv.get("V_g")
+    book_V_g = None
+    try:
+        if cls == "OscBoxTrap":
+            book_V_g = conv["L"] / (conv["omega_x"] * conv["omega_y"])
+        elif cls == "BoxOscTrap":
+            book_V_g = conv["Sigma"] / conv["omega_z"]
+    except (KeyError, TypeError, ZeroDivisionError):
+        book_V_g = None
+    if book_V_g is not None and V_g is not None:
+        conv["V_g_convention"] = "book" if _close(V_g, book_V_g) else "override"
+        conv["V_g_book"] = book_V_g
+
+    if cls in ("OscillatorTrap", "HarmonicForceTrap") and "omega" in conv:
+        conv["isotropic"] = conv["omega"] is not None
+
+    return conv
+
+
+def run_model_summary(payload: dict) -> dict:
+    """What a saved run says about the model that produced it.
+
+    Parameters
+    ----------
+    payload : dict
+        A payload as returned by `load_run` (schema 1 or 2).
+
+    Returns
+    -------
+    dict
+        schema : int or None
+            `metadata.schema_version`.
+        package_version : str or None
+            `metadata.package_version` (None for schema 1, which did not
+            record it).
+        cut_model : str
+            `run_cut_model(payload)` (raises for a schema-2 file without one).
+        step_settings : dict or None
+            `parameters.step_settings` (`StepSettings.to_metadata()`); None
+            for schema-1 runs and for MB runs.
+        sign : int or None
+            `parameters.sign` (+1 bosons, -1 fermions, 0 MB).
+        trap_name, trap_class : str or None
+            From `metadata.trap`.
+        delta : float or None
+            The trap's power-law index (book delta == code `s`).
+        trap_conventions : dict
+            Trap-specific fields of `Trap.describe()` and their reading
+            (see `_trap_conventions`): quadrupole geometry, mixed-trap V_g
+            and whether it is the book value, oscillator frequencies, ...
+    """
+    params = payload.get("parameters") or {}
+    meta = payload.get("metadata") or {}
+    trap_meta = meta.get("trap") or {}
+    schema = _schema_of(payload)
+    return {
+        "schema": schema,
+        "package_version": meta.get("package_version"),
+        "cut_model": run_cut_model(payload),
+        "step_settings": params.get("step_settings"),
+        "sign": params.get("sign"),
+        "trap_name": trap_meta.get("name"),
+        "trap_class": trap_meta.get("trap_class"),
+        "delta": trap_meta.get("s"),
+        "trap_conventions": _trap_conventions(trap_meta, schema),
+    }
 
 
 # ---------------------------------------------------------------------------

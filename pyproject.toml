@@ -4,8 +4,8 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "evap_cool"
-version = "0.1.0"
-description = "Semiclassical evaporative cooling of ideal quantum and classical gases across five trap geometries."
+version = "0.2.0"
+description = "Semiclassical evaporative cooling (energy cut) of ideal quantum and classical gases in power-law and mixed trap geometries."
 readme = "README.md"
 requires-python = ">=3.10"
 license = { file = "LICENSE" }
