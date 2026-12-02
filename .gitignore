@@ -28,5 +28,9 @@ saved_figures/
 
 # Regenerated normalized data inside the canonical dataset
 data/paper_run/*_norm.json
+data/paper_run_v2*/*_norm.json
+
+# Claude files (CLAUDE.md, prompt notes, .claude/ settings): never committed
+*[Cc][Ll][Aa][Uu][Dd][Ee]*
 
 # Keep the committed paper figures: do NOT ignore figures/
